@@ -1,9 +1,11 @@
-"""Vector PDF generators for Form 7004 draft previews and IRS acceptance receipts."""
+"""Official IRS Form 7004 PDF filler (flattened) and IRS acceptance confirmation generator."""
 
 from __future__ import annotations
 
 from io import BytesIO
+from pathlib import Path
 
+from pypdf import PdfReader, PdfWriter
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
 from reportlab.pdfgen import canvas
@@ -14,13 +16,36 @@ PAGE_W, PAGE_H = letter  # 612 x 792 pt
 MARGIN = 40
 CONTENT_W = PAGE_W - 2 * MARGIN
 
+OFFICIAL_F7004_PATH = Path(__file__).resolve().parent / "templates" / "f7004.pdf"
+
+# Exact AcroForm field rectangles [x1, y1, x2, y2] extracted from official IRS f7004.pdf
+_F7004_RECTS: dict[str, tuple[float, float, float, float]] = {
+    "entity_name": (87.4, 684.0, 445.65, 698.0),
+    "ein": (446.4, 684.0, 576.0, 698.0),
+    "street": (87.4, 660.0, 488.85, 674.0),
+    "street2": (489.6, 660.0, 576.0, 674.0),
+    "city": (87.4, 636.0, 272.85, 650.0),
+    "state": (274.6, 636.0, 380.85, 650.0),
+    "zip": (489.6, 636.0, 576.0, 650.0),
+    "code_d1": (547.2, 601.0, 561.6, 610.0),
+    "code_d2": (561.6, 601.0, 576.0, 610.0),
+    "cal_yy": (223.2, 264.0, 237.6, 276.0),
+    "fy_start_md": (331.2, 264.0, 381.6, 276.0),
+    "fy_start_yy": (403.2, 264.0, 417.6, 276.0),
+    "fy_end_md": (475.2, 264.0, 532.8, 276.0),
+    "fy_end_yy": (554.4, 264.0, 568.8, 276.0),
+    "line_6": (504.0, 216.0, 576.0, 228.0),
+    "line_7": (504.0, 192.0, 576.0, 204.0),
+    "line_8": (504.0, 168.0, 576.0, 180.0),
+}
+
 
 def _draw_watermark(c: canvas.Canvas, text: str) -> None:
     c.saveState()
     c.translate(PAGE_W / 2, PAGE_H / 2)
     c.rotate(38)
-    c.setFillColor(colors.Color(0.85, 0.85, 0.88, alpha=0.35))
-    c.setFont("Helvetica-Bold", 36)
+    c.setFillColor(colors.Color(0.78, 0.25, 0.25, alpha=0.16))
+    c.setFont("Helvetica-Bold", 34)
     c.drawCentredString(0, 0, text)
     c.restoreState()
 
@@ -29,275 +54,142 @@ def _fmt_usd(amount: float) -> str:
     return f"${amount:,.2f}"
 
 
-def render_form_7004_preview_pdf(record: FilingRecord) -> bytes:
+def _fmt_form_amount(amount: float) -> str:
+    return f"{amount:,.2f}"
+
+
+def _draw_in_rect(
+    c: canvas.Canvas,
+    key: str,
+    text: str,
+    *,
+    font: str = "Courier-Bold",
+    size: float = 9.5,
+    align: str = "left",
+    pad: float = 3.0,
+) -> None:
+    if not text:
+        return
+    x1, y1, x2, y2 = _F7004_RECTS[key]
+    c.setFont(font, size)
+    baseline = y1 + max(1.5, (y2 - y1 - size) / 2 + 1.5)
+    if align == "center":
+        c.drawCentredString((x1 + x2) / 2, baseline, text)
+    elif align == "right":
+        c.drawRightString(x2 - pad, baseline, text)
+    else:
+        c.drawString(x1 + pad, baseline, text)
+
+
+def _render_official_f7004_page(
+    record: FilingRecord,
+    *,
+    banner_text: str | None = None,
+    banner_bg: str = "#FEF3C7",
+    banner_border: str = "#F59E0B",
+    banner_fg: str = "#92400E",
+    watermark: str | None = None,
+) -> bytes:
     """
-    Render a clean, official-layout IRS Form 7004 draft preview PDF for taxpayer
-    review prior to IRC §7216 consent and Apple Pay / Stripe checkout.
+    Fill the official IRS f7004.pdf by overlaying crisp flattened text at the exact
+    IRS AcroForm field coordinates and stripping interactive annotations so every
+    mobile and desktop PDF viewer renders identically.
     """
-    buf = BytesIO()
-    c = canvas.Canvas(buf, pagesize=letter)
     req = record.request_payload
     val = record.validation
 
-    c.setTitle(f"Form 7004 Draft Preview - {req.entity_name}")
-    c.setAuthor("TaxHoss.com")
+    overlay_buf = BytesIO()
+    c = canvas.Canvas(overlay_buf, pagesize=letter)
 
-    # Top pre-filing warning banner
-    banner_h = 26
-    banner_y = PAGE_H - MARGIN - banner_h
-    c.setFillColor(colors.HexColor("#FEF3C7"))
-    c.setStrokeColor(colors.HexColor("#F59E0B"))
-    c.setLineWidth(1)
-    c.roundRect(MARGIN, banner_y, CONTENT_W, banner_h, 4, fill=1, stroke=1)
-    c.setFillColor(colors.HexColor("#92400E"))
-    c.setFont("Helvetica-Bold", 9)
-    c.drawCentredString(
-        PAGE_W / 2,
-        banner_y + 9,
-        "DRAFT PREVIEW — NOT YET TRANSMITTED TO IRS  |  Review carefully before checkout",
-    )
+    # Optional top status strip (placed cleanly in the top margin above the IRS form border)
+    if banner_text:
+        c.setFillColor(colors.HexColor(banner_bg))
+        c.setStrokeColor(colors.HexColor(banner_border))
+        c.setLineWidth(0.75)
+        c.roundRect(36, 764, 540, 20, 3, fill=1, stroke=1)
+        c.setFillColor(colors.HexColor(banner_fg))
+        c.setFont("Helvetica-Bold", 8)
+        c.drawCentredString(PAGE_W / 2, 771, banner_text)
 
-    # IRS Form 7004 Header Block
-    top_y = banner_y - 14
-    header_h = 62
-    header_y = top_y - header_h
-    c.setStrokeColor(colors.black)
-    c.setLineWidth(1.5)
-    c.line(MARGIN, top_y, MARGIN + CONTENT_W, top_y)
-    c.line(MARGIN, header_y, MARGIN + CONTENT_W, header_y)
-
-    # Vertical dividers in header
-    left_col_w = 105
-    right_col_w = 115
-    c.setLineWidth(0.75)
-    c.line(MARGIN + left_col_w, header_y, MARGIN + left_col_w, top_y)
-    c.line(MARGIN + CONTENT_W - right_col_w, header_y, MARGIN + CONTENT_W - right_col_w, top_y)
-
-    c.setFillColor(colors.black)
-    c.setFont("Helvetica", 8)
-    c.drawString(MARGIN + 4, top_y - 13, "Form")
-    c.setFont("Helvetica-Bold", 24)
-    c.drawString(MARGIN + 28, top_y - 34, "7004")
-    c.setFont("Helvetica", 7)
-    c.drawString(MARGIN + 4, header_y + 16, "Department of the Treasury")
-    c.drawString(MARGIN + 4, header_y + 7, "Internal Revenue Service")
-
-    # Center title
-    center_x = MARGIN + left_col_w + (CONTENT_W - left_col_w - right_col_w) / 2
-    c.setFont("Helvetica-Bold", 11.5)
-    c.drawCentredString(center_x, top_y - 18, "Application for Automatic Extension of Time To File Certain")
-    c.drawCentredString(center_x, top_y - 33, "Business Income Tax, Information, and Other Returns")
-    c.setFont("Helvetica", 8)
-    c.drawCentredString(center_x, header_y + 11, "Prepared via TaxHoss.com Self-File Utility (Electronic Filing Preview)")
-
-    # Right OMB box
-    right_x = MARGIN + CONTENT_W - right_col_w + 8
-    c.setFont("Helvetica", 8)
-    c.drawString(right_x, top_y - 18, "OMB No. 1545-0233")
-    c.setFont("Helvetica-Bold", 9)
-    c.drawString(right_x, top_y - 36, f"Tax Year: {req.tax_year}")
-    c.setFont("Helvetica", 7.5)
-    c.drawString(right_x, header_y + 10, "No signature required")
-
-    # Taxpayer Identification Block
-    y = header_y - 12
-    id_h = 104
-    id_y = y - id_h
-    c.setLineWidth(0.75)
-    c.rect(MARGIN, id_y, CONTENT_W, id_h, stroke=1, fill=0)
-
-    # Row 1: Entity Name | EIN | Name Control
-    row1_y = y - 36
-    c.line(MARGIN, row1_y, MARGIN + CONTENT_W, row1_y)
-    ein_col_x = MARGIN + CONTENT_W - 195
-    nc_col_x = MARGIN + CONTENT_W - 85
-    c.line(ein_col_x, row1_y, ein_col_x, y)
-    c.line(nc_col_x, row1_y, nc_col_x, y)
-
-    c.setFont("Helvetica", 7.5)
-    c.setFillColor(colors.HexColor("#475569"))
-    c.drawString(MARGIN + 6, y - 11, "Legal Business Name (as registered with IRS)")
-    c.drawString(ein_col_x + 6, y - 11, "Identifying Number (EIN)")
-    c.drawString(nc_col_x + 6, y - 11, "IRS Name Control")
-
-    c.setFillColor(colors.black)
-    c.setFont("Helvetica-Bold", 10.5)
-    c.drawString(MARGIN + 6, row1_y + 9, req.entity_name[:52])
-    c.setFont("Courier-Bold", 11)
-    c.drawString(ein_col_x + 6, row1_y + 9, val.normalized_ein or req.ein)
-    c.drawString(nc_col_x + 6, row1_y + 9, val.effective_name_control)
-
-    # Row 2: Street Address
-    row2_y = row1_y - 34
-    c.line(MARGIN, row2_y, MARGIN + CONTENT_W, row2_y)
-    c.setFont("Helvetica", 7.5)
-    c.setFillColor(colors.HexColor("#475569"))
-    c.drawString(MARGIN + 6, row1_y - 11, "Number, street, and room or suite no.")
-    street_line = req.address.street + (f", {req.address.street2}" if req.address.street2 else "")
-    c.setFillColor(colors.black)
-    c.setFont("Helvetica", 10)
-    c.drawString(MARGIN + 6, row2_y + 9, street_line)
-
-    # Row 3: City, State, ZIP
-    c.setFont("Helvetica", 7.5)
-    c.setFillColor(colors.HexColor("#475569"))
-    c.drawString(MARGIN + 6, row2_y - 11, "City or town, state, and ZIP code")
-    c.setFillColor(colors.black)
-    c.setFont("Helvetica", 10)
-    c.drawString(
-        MARGIN + 6,
-        id_y + 9,
-        f"{req.address.city}, {req.address.state.upper()} {req.address.zip}",
-    )
-
-    # Part I Banner
-    y = id_y - 18
+    # Fill official IRS Form 7004 fields in dark navy ink so user entries stand out crisply
     c.setFillColor(colors.HexColor("#0F172A"))
-    c.rect(MARGIN, y - 20, CONTENT_W, 20, fill=1, stroke=0)
-    c.setFillColor(colors.white)
-    c.setFont("Helvetica-Bold", 9.5)
-    c.drawString(MARGIN + 8, y - 13, "Part I   Automatic Extension for Certain Business Income Tax, Information, and Other Returns")
+    _draw_in_rect(c, "entity_name", req.entity_name[:58], size=9.5)
+    _draw_in_rect(c, "ein", val.normalized_ein or req.ein, size=10.0)
+    _draw_in_rect(c, "street", req.address.street[:52], size=9.5)
+    if req.address.street2:
+        _draw_in_rect(c, "street2", req.address.street2[:14], size=9.0)
+    _draw_in_rect(c, "city", req.address.city[:26], size=9.5)
+    _draw_in_rect(c, "state", req.address.state.upper(), size=9.5)
+    _draw_in_rect(c, "zip", req.address.zip, size=9.5)
 
-    # Line 1
-    y = y - 20
-    part1_h = 46
-    c.setStrokeColor(colors.black)
-    c.setLineWidth(0.75)
-    c.rect(MARGIN, y - part1_h, CONTENT_W, part1_h, fill=0, stroke=1)
-    c.setFillColor(colors.black)
-    c.setFont("Helvetica-Bold", 9.5)
-    c.drawString(MARGIN + 8, y - 17, "1")
-    c.setFont("Helvetica", 9.5)
-    c.drawString(MARGIN + 24, y - 17, "Enter the form code for the return listed below that this application is for:")
-    c.setFont("Helvetica-Bold", 10)
-    c.drawString(MARGIN + 24, y - 34, val.form_label or f"Form Code {req.form_code}")
+    code = req.form_code.strip().zfill(2)
+    _draw_in_rect(c, "code_d1", code[0], size=9.5, align="center")
+    _draw_in_rect(c, "code_d2", code[1], size=9.5, align="center")
 
-    # Code Box
-    code_box_x = MARGIN + CONTENT_W - 64
-    c.setFillColor(colors.HexColor("#ECFDF5"))
-    c.setStrokeColor(colors.HexColor("#059669"))
-    c.setLineWidth(1.2)
-    c.rect(code_box_x, y - 36, 48, 26, fill=1, stroke=1)
-    c.setFillColor(colors.HexColor("#065F46"))
-    c.setFont("Courier-Bold", 14)
-    c.drawCentredString(code_box_x + 24, y - 28, req.form_code.strip())
-
-    # Part II Banner
-    y = y - part1_h - 14
-    c.setFillColor(colors.HexColor("#0F172A"))
-    c.rect(MARGIN, y - 20, CONTENT_W, 20, fill=1, stroke=0)
-    c.setFillColor(colors.white)
-    c.setFont("Helvetica-Bold", 9.5)
-    c.drawString(MARGIN + 8, y - 13, "Part II  All Filers Must Complete This Part")
-
-    y = y - 20
-    part2_h = 132
-    c.setStrokeColor(colors.black)
-    c.setLineWidth(0.75)
-    c.rect(MARGIN, y - part2_h, CONTENT_W, part2_h, fill=0, stroke=1)
-
-    # Line 5a Tax Year
-    c.setFillColor(colors.black)
-    c.setFont("Helvetica-Bold", 9.5)
-    c.drawString(MARGIN + 8, y - 18, "5a")
-    c.setFont("Helvetica", 9.5)
     if req.is_fiscal_year and req.tax_year_start and req.tax_year_end:
-        year_text = (
-            f"The application is for fiscal tax year beginning {req.tax_year_start.isoformat()} "
-            f"and ending {req.tax_year_end.isoformat()}"
-        )
+        _draw_in_rect(c, "fy_start_md", req.tax_year_start.strftime("%m/%d"), size=9.0, align="center")
+        _draw_in_rect(c, "fy_start_yy", f"{req.tax_year_start.year % 100:02d}", size=9.0, align="center")
+        _draw_in_rect(c, "fy_end_md", req.tax_year_end.strftime("%m/%d"), size=9.0, align="center")
+        _draw_in_rect(c, "fy_end_yy", f"{req.tax_year_end.year % 100:02d}", size=9.0, align="center")
     else:
-        year_text = f"The application is for calendar year {req.tax_year}"
-    c.drawString(MARGIN + 28, y - 18, year_text)
+        _draw_in_rect(c, "cal_yy", f"{req.tax_year % 100:02d}", size=9.5, align="center")
 
-    # Lines 6, 7, 8 table
-    lines = [
-        ("6", "Tentative total tax", _fmt_usd(req.tentative_tax_usd)),
-        ("7", "Total payments and credits", _fmt_usd(req.payments_and_credits_usd)),
-        ("8", "Balance due (Subtract line 7 from line 6)", _fmt_usd(val.balance_due_usd)),
-    ]
-    line_y = y - 34
-    amount_col_x = MARGIN + CONTENT_W - 115
-    c.line(MARGIN, line_y, MARGIN + CONTENT_W, line_y)
-    for num, label, amt in lines:
-        next_y = line_y - 32
-        c.line(amount_col_x, next_y, amount_col_x, line_y)
-        if num != "8":
-            c.line(MARGIN, next_y, MARGIN + CONTENT_W, next_y)
-        c.setFont("Helvetica-Bold", 9.5)
-        c.drawString(MARGIN + 8, next_y + 11, num)
-        c.setFont("Helvetica-Bold" if num == "8" else "Helvetica", 9.5)
-        c.drawString(MARGIN + 28, next_y + 11, label)
-        c.setFont("Courier-Bold" if num == "8" else "Courier", 10.5)
-        c.drawRightString(MARGIN + CONTENT_W - 10, next_y + 11, amt)
-        line_y = next_y
+    _draw_in_rect(c, "line_6", _fmt_form_amount(req.tentative_tax_usd), size=9.5, align="right")
+    _draw_in_rect(c, "line_7", _fmt_form_amount(req.payments_and_credits_usd), size=9.5, align="right")
+    _draw_in_rect(c, "line_8", _fmt_form_amount(val.balance_due_usd), size=9.5, align="right")
 
-    # Extension Summary & Filing Reference Box
-    y = y - part2_h - 18
-    sum_h = 104
-    c.setFillColor(colors.HexColor("#F8FAFC"))
-    c.setStrokeColor(colors.HexColor("#CBD5E1"))
-    c.setLineWidth(1)
-    c.roundRect(MARGIN, y - sum_h, CONTENT_W, sum_h, 6, fill=1, stroke=1)
-
-    c.setFillColor(colors.HexColor("#0F172A"))
-    c.setFont("Helvetica-Bold", 10)
-    c.drawString(MARGIN + 12, y - 19, "Extension Summary & Filing Reference")
-
-    c.setFont("Helvetica", 9)
-    c.setFillColor(colors.HexColor("#334155"))
-    orig_str = val.original_due_date.isoformat() if val.original_due_date else "N/A"
+    # Subtle TaxHoss verification footer in the bottom margin (below IRS footer)
     ext_str = val.extended_due_date.isoformat() if val.extended_due_date else "N/A"
-    c.drawString(MARGIN + 12, y - 38, f"Original Return Due Date: {orig_str}")
-    c.drawString(MARGIN + 260, y - 38, f"Extended Due Date (if accepted): {ext_str}")
-    c.drawString(MARGIN + 12, y - 56, f"TaxHoss Filing ID: {record.filing_id}")
-    c.drawString(MARGIN + 260, y - 56, f"Confirmation Email: {req.receipt_email}")
+    c.setFillColor(colors.HexColor("#475569"))
+    c.setFont("Helvetica", 7.2)
     c.drawString(
-        MARGIN + 12,
-        y - 74,
-        f"Draft Status: {record.status.upper()}  |  Expires (UTC): {record.expires_at.strftime('%Y-%m-%d %H:%M UTC')}",
-    )
-    c.setFont("Helvetica-Oblique", 8)
-    c.setFillColor(colors.HexColor("#64748B"))
-    c.drawString(
-        MARGIN + 12,
-        y - 92,
-        "Note: Form 7004 extends time to FILE, not time to PAY. No taxpayer signature (Form 8879-PE) is required.",
+        36,
+        16,
+        f"TaxHoss.com Filing ID: {record.filing_id}  |  IRS Name Control: {val.effective_name_control}  |  "
+        f"Extended Due Date: {ext_str}  |  Receipt Email: {req.receipt_email}",
     )
 
-    # Footer compliance notice
-    c.setFont("Helvetica", 7.5)
-    c.setFillColor(colors.HexColor("#64748B"))
-    c.drawCentredString(
-        PAGE_W / 2,
-        MARGIN + 14,
-        "TaxHoss.com operates strictly as a self-file mechanical validation & e-file transmission utility (IRC §7701(a)(36)).",
-    )
-    if record.sandbox_mode:
-        c.drawCentredString(
-            PAGE_W / 2,
-            MARGIN + 3,
-            "PRE-LAUNCH SANDBOX PREVIEW — Pending IRS MeF Certification. Not yet an Authorized IRS e-file Provider.",
-        )
+    if watermark:
+        _draw_watermark(c, watermark)
 
-    _draw_watermark(c, "DRAFT PREVIEW — DO NOT MAIL")
     c.showPage()
     c.save()
-    return buf.getvalue()
+
+    # Merge onto the official IRS f7004.pdf and flatten by removing interactive widgets
+    base_reader = PdfReader(str(OFFICIAL_F7004_PATH))
+    overlay_reader = PdfReader(BytesIO(overlay_buf.getvalue()))
+
+    writer = PdfWriter()
+    page = writer.add_page(base_reader.pages[0])
+    if "/Annots" in page:
+        del page["/Annots"]
+    page.merge_page(overlay_reader.pages[0])
+    writer.add_metadata(
+        {
+            "/Title": f"IRS Form 7004 - {req.entity_name}",
+            "/Author": "TaxHoss.com",
+        }
+    )
+
+    out_buf = BytesIO()
+    writer.write(out_buf)
+    return out_buf.getvalue()
 
 
-def render_irs_acceptance_receipt_pdf(record: FilingRecord) -> bytes:
-    """
-    Render the IRS Form 7004 Electronic Filing Acceptance Confirmation PDF.
-    Clearly marks sandbox simulations per IRS Pub. 3112.
-    """
+def render_form_7004_preview_pdf(record: FilingRecord) -> bytes:
+    """Render the official IRS Form 7004 filled as a flattened pre-filing draft preview."""
+    return _render_official_f7004_page(
+        record,
+        banner_text="DRAFT PREVIEW — NOT YET TRANSMITTED TO IRS  |  Review before Apple Pay checkout on TaxHoss.com",
+        watermark="DRAFT PREVIEW — DO NOT MAIL",
+    )
+
+
+def _render_acceptance_cover_page(record: FilingRecord) -> bytes:
     buf = BytesIO()
     c = canvas.Canvas(buf, pagesize=letter)
     req = record.request_payload
     val = record.validation
-
-    c.setTitle(f"IRS Form 7004 Acceptance Confirmation - {req.entity_name}")
-    c.setAuthor("TaxHoss.com")
 
     y = PAGE_H - MARGIN
     if record.sandbox_mode:
@@ -371,14 +263,13 @@ def render_irs_acceptance_receipt_pdf(record: FilingRecord) -> bytes:
         c.drawString(MARGIN + 225, next_y + 10, value)
         cur_y = next_y
 
-    # Recordkeeping note
     note_y = table_bottom - 38
     c.setFillColor(colors.HexColor("#334155"))
     c.setFont("Helvetica", 8.5)
     c.drawString(
         MARGIN,
         note_y + 12,
-        "Retain this confirmation PDF with your entity's tax records as proof of timely Form 7004 electronic filing.",
+        "Page 2 contains your official filled IRS Form 7004 copy for recordkeeping.",
     )
     c.setFillColor(colors.HexColor("#64748B"))
     c.setFont("Helvetica", 7.5)
@@ -394,3 +285,39 @@ def render_irs_acceptance_receipt_pdf(record: FilingRecord) -> bytes:
     c.showPage()
     c.save()
     return buf.getvalue()
+
+
+def render_irs_acceptance_receipt_pdf(record: FilingRecord) -> bytes:
+    """
+    Render a 2-page IRS Form 7004 Electronic Filing Acceptance Confirmation PDF:
+      - Page 1: TaxHoss.com IRS Acceptance Confirmation Summary (20-digit Submission ID)
+      - Page 2: Official filled IRS Form 7004 copy for taxpayer records
+    """
+    cover_bytes = _render_acceptance_cover_page(record)
+    form_banner = (
+        f"SANDBOX COPY — NOT REAL IRS  |  Synthetic Submission ID: {record.irs_submission_id}"
+        if record.sandbox_mode
+        else f"E-FILED & ACCEPTED BY IRS  |  IRS MeF Submission ID: {record.irs_submission_id}"
+    )
+    form_bytes = _render_official_f7004_page(
+        record,
+        banner_text=form_banner,
+        banner_bg="#FEF3C7" if record.sandbox_mode else "#ECFDF5",
+        banner_border="#F59E0B" if record.sandbox_mode else "#059669",
+        banner_fg="#92400E" if record.sandbox_mode else "#065F46",
+        watermark="SANDBOX — NOT REAL IRS" if record.sandbox_mode else None,
+    )
+
+    writer = PdfWriter()
+    writer.add_page(PdfReader(BytesIO(cover_bytes)).pages[0])
+    writer.add_page(PdfReader(BytesIO(form_bytes)).pages[0])
+    writer.add_metadata(
+        {
+            "/Title": f"IRS Form 7004 Acceptance Confirmation - {record.request_payload.entity_name}",
+            "/Author": "TaxHoss.com",
+        }
+    )
+
+    out = BytesIO()
+    writer.write(out)
+    return out.getvalue()
