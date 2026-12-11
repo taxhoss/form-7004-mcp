@@ -77,12 +77,32 @@ class CheckoutLinkRequest(Form7004ValidationRequest):
 class CheckoutLinkResponse(BaseModel):
     filing_id: str
     checkout_url: str
+    preview_pdf_url: str
     expires_at: datetime
     price_usd: int
     status: Literal["pending_payment", "waitlist_preview"]
     sandbox_mode: bool
     validation: Form7004ValidationResponse
     notice: str | None = None
+
+
+class FilingDraftResponse(BaseModel):
+    filing_id: str
+    status: FilingStatus
+    sandbox_mode: bool
+    price_usd: int
+    expires_at: datetime
+    preview_pdf_url: str
+    entity_name: str
+    normalized_ein: str | None = None
+    form_code: str
+    form_label: str | None = None
+    tax_year: int
+    effective_name_control: str
+    original_due_date: date | None = None
+    extended_due_date: date | None = None
+    receipt_email: EmailStr
+    balance_due_usd: float
 
 
 class IrsRejectionError(BaseModel):

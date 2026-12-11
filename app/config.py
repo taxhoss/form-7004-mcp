@@ -6,6 +6,7 @@ class Settings(BaseSettings):
 
     sandbox_mode: bool = True
     checkout_base_url: str = "https://taxhoss.com"
+    api_base_url: str = "https://mcp.taxhoss.com"
     price_usd: int = 9
     checkout_ttl_minutes: int = 30
 

@@ -180,10 +180,12 @@ def create_checkout_link_tool(
 
     record = filing_store.create_draft(req=req, validation=validation)
     checkout_url = f"{settings.checkout_base_url.rstrip('/')}/7004/{record.checkout_token}"
+    preview_pdf_url = f"{settings.api_base_url.rstrip('/')}/v1/7004/preview/{record.checkout_token}.pdf"
 
     resp = CheckoutLinkResponse(
         filing_id=record.filing_id,
         checkout_url=checkout_url,
+        preview_pdf_url=preview_pdf_url,
         expires_at=record.expires_at,
         price_usd=settings.price_usd,
         status="waitlist_preview" if settings.sandbox_mode else "pending_payment",
