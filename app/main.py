@@ -112,11 +112,11 @@ def sandbox_accept_endpoint(filing_id: str) -> FilingStatusResponse:
     return filing_store.to_status_response(record)
 
 
-# Mount Streamable HTTP Remote MCP Server at /mcp (stateless for Cloud Run / serverless scaling)
+# Mount Streamable HTTP Remote MCP Server so POST /mcp works directly with zero 307 redirect
 mcp_http_app = mcp.streamable_http_app(
-    streamable_http_path="/",
+    streamable_http_path="/mcp",
     stateless_http=True,
     json_response=True,
     transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
 )
-app.mount("/mcp", mcp_http_app)
+app.mount("/", mcp_http_app)

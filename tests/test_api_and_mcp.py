@@ -118,7 +118,7 @@ async def test_streamable_http_mcp_tools_end_to_end() -> None:
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             # 1. MCP initialize
             init_resp = await client.post(
-                "/mcp/",
+                "/mcp",
                 headers=headers,
                 json={
                     "jsonrpc": "2.0",
@@ -137,7 +137,7 @@ async def test_streamable_http_mcp_tools_end_to_end() -> None:
 
             # 2. MCP tools/list
             list_resp = await client.post(
-                "/mcp/",
+                "/mcp",
                 headers=headers,
                 json={"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
             )
@@ -147,7 +147,7 @@ async def test_streamable_http_mcp_tools_end_to_end() -> None:
 
             # 3. MCP tools/call -> validate_7004
             val_resp = await client.post(
-                "/mcp/",
+                "/mcp",
                 headers=headers,
                 json={
                     "jsonrpc": "2.0",
@@ -176,7 +176,7 @@ async def test_streamable_http_mcp_tools_end_to_end() -> None:
 
             # 4. MCP tools/call -> create_checkout_link
             link_resp = await client.post(
-                "/mcp/",
+                "/mcp",
                 headers=headers,
                 json={
                     "jsonrpc": "2.0",
@@ -206,7 +206,7 @@ async def test_streamable_http_mcp_tools_end_to_end() -> None:
 
             # 5. MCP tools/call -> check_status
             status_resp = await client.post(
-                "/mcp/",
+                "/mcp",
                 headers=headers,
                 json={
                     "jsonrpc": "2.0",
