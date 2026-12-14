@@ -16,7 +16,7 @@ Single source of truth for publishing and keeping **TaxHoss (`taxhoss/form-7004-
 | Registry | Submission URL | Sync Mode | Live Listing URL | Status | Last Synced |
 |---|---|---|---|---|---|
 | **Official MCP Registry** *(feeds PulseMCP)* | https://registry.modelcontextprotocol.io (`mcp-publisher publish`) | `mcp-publisher` CLI (`server.json`) | https://registry.modelcontextprotocol.io/v0/servers?search=taxhoss | **Live (`active`, `v0.4.0`)** | 2026-12-14 |
-| **Glama** | https://glama.ai/mcp/servers | Auto from GitHub (`README.md` + `glama.json`) | Pending (`taxhoss-tax-extensions`) | Pending Review | 2026-12-13 |
+| **Glama** | https://glama.ai/mcp/servers | Auto from GitHub (`README.md` + `glama.json`) | https://glama.ai/mcp/connectors/com.taxhoss/taxhoss-tax-extensions | **Live (passed health checks)** | 2026-12-14 |
 | **MCPMarket** | https://mcpmarket.com | Paid-only ($29 repo / $69 remote) | — | Skipped (Paid Only) | 2026-12-13 |
 | **Smithery** | https://www.smithery.ai/future | Discontinued self-serve (curated Arcade directory only as of Oct 31, 2026) | — | Closed to Self-Serve | 2026-12-14 |
 | **LobeHub** | https://lobehub.com/mcp | `@lobehub/market-cli` (`lhm.plugin.json`) | https://lobehub.com/mcp/taxhoss-form-7004-mcp *(processing)* | Published (`v0.4.0`, processing) | 2026-12-14 |
