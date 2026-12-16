@@ -66,21 +66,21 @@ All 8 tools below match the canonical discovery metadata in [`/.well-known/mcp.j
 
 | Tool | Scope | Mode / Price | Description |
 |---|---|---|---|
-| `validate_7004` | Form 7004 (1065 `09`, 1120-S `25`, 1120 `12`) | Live stateless · Free | Validates EIN format/prefix, derives 4-character IRS Business Name Control, checks US mailing address MeF lengths, verifies Form Code, and computes IRC §7503 due dates. Persists zero PII. |
-| `derive_name_control` | IRS Business Name Control | Live stateless · Free | Deterministically computes the 1–4 character IRS Business Name Control per IRS Pub. 4163 rules (leading `"The"`, `&`, `-`, punctuation stripping) to prevent `R0000-900-01` rejections. Persists zero PII. |
-| `explain_reject_code` | IRS MeF Business Rules | Live stateless · Free | Returns structured cause and plain-English remediation steps for common IRS MeF Form 7004 rejection codes (`R0000-900-01`, `R0000-901-01`, `R0000-905-01`, `R0000-932-02`, `F7004-001`, `F7004-904`). |
-| `prepare_filing_draft` | Form 7004 Hosted Review | Sandbox · $9 flat at launch | Creates a 30-minute expiring hosted review URL (`https://www.taxhoss.com/7004/<token>`) and opaque `filing_id` where the taxpayer verifies Form 7004, grants IRC §7216 consent, and authorizes filing. |
-| `check_status` | Form 7004 Filing Status | Sandbox · Free | Polls filing state by opaque `filing_id` (`pending_review`, `sandbox_preview`, `expired`, `paid_queued`, `transmitted_to_irs`, `irs_accepted`, `irs_rejected`) with structured rejection hints. |
-| `validate_4868` | Form 4868 (Individual / Default SMLLC) | Live stateless · Free | Validates individual / Single-Member LLC Form 4868 inputs, derives Individual Name Control, checks MeF address limits, and computes IRC §7503 April 15 → October 15 due dates. **Rejects any payload containing an SSN/ITIN.** |
-| `prepare_4868_draft` | Form 4868 Hosted Review | Sandbox · $5 flat at launch | Creates a 30-minute encrypted hosted `/4868/<token>` URL where the taxpayer enters their SSN/ITIN directly inside TLS, grants IRC §7216 consent, and authorizes $5 flat filing. Never pass an SSN in chat. |
+| `validate_7004` | Form 7004 (1065 `09`, 1120-S `25`, 1120 `12`) | Live stateless · Free | Dry-run validator for Form 7004 business extensions (EIN, 4-char Name Control, MeF 35/22 address limits, IRC §7503 due dates) when `receipt_email` is not yet available. Persists zero PII. |
+| `prepare_7004_draft` | Form 7004 Hosted Review | Sandbox · $9 flat at launch | Validates Form 7004 business inputs and creates a 30-minute expiring hosted review URL (`https://www.taxhoss.com/7004/<token>`) + opaque `filing_id` in one step where the taxpayer verifies Form 7004, grants IRC §7216 consent, and authorizes filing. *(Backward-compatible alias: `prepare_filing_draft`.)* |
+| `check_7004_status` | Form 7004 Filing Status | Sandbox · Free | Polls Form 7004 business filing state by opaque `filing_id` (`pending_review`, `sandbox_preview`, `expired`, `paid_queued`, `transmitted_to_irs`, `irs_accepted`, `irs_rejected`) with structured rejection hints. *(Backward-compatible alias: `check_status`.)* |
+| `validate_4868` | Form 4868 (Individual / Default SMLLC) | Live stateless · Free | Dry-run validator for individual / Single-Member LLC Form 4868 inputs, Individual Name Control, MeF address limits, and IRC §7503 April 15 → October 15 due dates. **Rejects any payload containing an SSN/ITIN.** |
+| `prepare_4868_draft` | Form 4868 Hosted Review | Sandbox · $5 flat at launch | Validates Form 4868 inputs and creates a 30-minute encrypted hosted `/4868/<token>` URL in one step where the taxpayer enters their SSN/ITIN directly inside TLS, grants IRC §7216 consent, and authorizes $5 flat filing. Never pass an SSN in chat. |
 | `check_4868_status` | Form 4868 Filing Status | Sandbox · Free | Polls Form 4868 filing status by opaque `filing_id` (sandbox prefix `sbx4868_`). Never returns SSNs. |
+| `derive_name_control` | IRS Business Name Control | Live stateless · Free | Standalone lookup computing the 1–4 character IRS Business Name Control per IRS Pub. 4163 rules (leading `"The"`, `&`, `-`, punctuation stripping) to prevent `R0000-900-01` rejections. Persists zero PII. |
+| `explain_reject_code` | IRS MeF Business Rules | Live stateless · Free | Standalone lookup returning structured cause and plain-English remediation steps for common IRS MeF Form 7004 and Form 4868 rejection codes (`R0000-900-01`, `R0000-901-01`, `R0000-500-01`, `F7004-001`, `F4868-001`). |
 
 ---
 
 ## Security & Zero-PII Architecture
 
 - **Stateless Validation (`validate_7004`, `validate_4868`, `derive_name_control`, `explain_reject_code`):** Pure in-memory validation with zero database persistence and zero LLM training on taxpayer data.
-- **Hosted Browser Trust Boundary:** `prepare_filing_draft` and `prepare_4868_draft` return a short-lived (30-minute TTL) `tok_` hosted review URL on `taxhoss.com`. Visual review, explicit IRC §7216 consent, and Stripe / Apple Pay payment occur strictly in the taxpayer's browser—never inside AI chat.
+- **Hosted Browser Trust Boundary:** `prepare_7004_draft` and `prepare_4868_draft` return a short-lived (30-minute TTL) `tok_` hosted review URL on `taxhoss.com`. Visual review, explicit IRC §7216 consent, and Stripe / Apple Pay payment occur strictly in the taxpayer's browser—never inside AI chat.
 - **Strict SSN Isolation:** Form 4868 endpoints actively reject payloads containing SSNs or ITINs. SSNs are entered exclusively on the encrypted hosted TLS `/4868/<token>` review page.
 - **Compliance Reference:** See [TaxHoss Security, Data Boundary & IRS MeF Compliance](https://www.taxhoss.com/mef-security-and-privacy) (IRS Pub. 4557, IRC §7216, IRS Pub. 3112).
 
