@@ -20,6 +20,8 @@ Single source of truth for publishing and keeping **TaxHoss (`taxhoss/form-7004-
 | **MCPMarket** | https://mcpmarket.com | Paid-only ($29 repo / $69 remote) | — | Skipped (Paid Only) | 2026-12-13 |
 | **Smithery** | https://www.smithery.ai/future | Discontinued self-serve (curated Arcade directory only as of Oct 31, 2026) | — | Closed to Self-Serve | 2026-12-14 |
 | **LobeHub** | https://lobehub.com/mcp | `@lobehub/market-cli` (`lhm.plugin.json`) | https://lobehub.com/mcp/taxhoss-form-7004-mcp *(processing)* | Pending sync (`v0.5.0`) | 2026-12-15 |
+| **Awesome MCP Servers (`mcpservers.org`)** | https://mcpservers.org/submit | Web form (`io.github.taxhoss/form-7004-mcp` + remote `/api/mcp`) | Pending approval | **Submitted (Free)** | 2026-12-16 |
+| **llms.txt Hub (`llmstxthub.com`)** | https://github.com/thedaviddias/llms-txt-hub/pull/3387 | Fork PR (`taxhoss/llms-txt-hub`, supersedes `#3386`; CodeRabbit 5/5) | Pending maintainer merge | **Submitted (PR #3387)** | 2026-12-16 |
 
 ### Official MCP Registry CLI Commands (`mcp-publisher`)
 

@@ -86,10 +86,17 @@ All 8 tools below match the canonical discovery metadata in [`/.well-known/mcp.j
 
 ---
 
-## Free Web Tools & Machine-Readable Specs
+## Free Web Tools, Filing Guides & Machine-Readable Specs
 
 - **Homepage:** https://www.taxhoss.com/
 - **Free Form 7004 Pre-Flight Checker:** https://www.taxhoss.com/form-7004-checker
+- **Free IRS 4-Character Business Name Control Lookup:** https://www.taxhoss.com/irs-name-control
+- **How to File an AI-Prepared Tax Extension (ChatGPT / Claude / Gemini):** https://www.taxhoss.com/file-ai-prepared-tax-extension
+- **Upload & Transmit a Completed Form 7004 PDF (No Re-Typing):** https://www.taxhoss.com/transmit-form-7004-pdf
+- **TurboTax Form 7004 Standalone Guide & Alternatives Under $10:** https://www.taxhoss.com/turbotax-form-7004-standalone
+- **Multi-LLC Form 7004 Extensions ($9 Flat Each):** https://www.taxhoss.com/multi-llc-form-7004-extension
+- **Form 1065 / 1120-S Late-Filing Penalty Calculator:** https://www.taxhoss.com/penalty-calculator
+- **50-State Form 7004 Conformity Guide:** https://www.taxhoss.com/state-business-tax-extensions
 - **2027 Form 7004 Deadlines Guide:** https://www.taxhoss.com/form-7004-deadlines
 - **AI Agent & MCP Integration Guide:** https://www.taxhoss.com/chatbot-form-7004-4868
 - **Hosted Form 7004 Upload / Review:** https://www.taxhoss.com/7004
